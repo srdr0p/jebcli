@@ -34,7 +34,7 @@ if (-not $JebHome) {
 }
 
 if (-not (Test-Path $JarPath)) {
-  throw "CLI jar not found at $JarPath. Run tools\build.ps1 first."
+  throw "CLI jar not found at $JarPath. Run scripts\build.ps1 first."
 }
 
 $Java = Join-Path $JebHome "bin\runtime\bin\java.exe"
@@ -64,7 +64,7 @@ if ($CliArgs) {
 }
 
 if ($ForwardArgs.Count -gt 0 -and $ForwardArgs[0] -eq "config") {
-  & $Java -classpath $JarPath com.cxv.jebcli.ConfigCli --config $ConfigFile --cwd $OriginalCwd @ForwardArgs
+  & $Java -jar $JarPath --config $ConfigFile --cwd $OriginalCwd @ForwardArgs
   exit $LASTEXITCODE
 }
 
@@ -75,9 +75,10 @@ if (-not (Test-Path (Join-Path $JebHome "bin\app\jeb.jar"))) {
 $Classpath = "$JarPath;$JebHome\bin\app\jeb.jar"
 Push-Location $JebHome
 try {
-  & $Java -classpath $Classpath com.cxv.jebcli.ApkDecompileCli --config $ConfigFile --jeb-home $JebHome --cwd $OriginalCwd @ForwardArgs
+  & $Java -jar $JarPath --config $ConfigFile --jeb-home $JebHome --cwd $OriginalCwd @ForwardArgs
   exit $LASTEXITCODE
 }
 finally {
   Pop-Location
 }
+

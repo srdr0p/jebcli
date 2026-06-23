@@ -7,9 +7,11 @@ Command-line APK decompilation helper backed by the adjacent JEB installation.
 - JEB home must point to a directory containing `bin/app/jeb.jar`.
 - A JDK with `javac` on `PATH` for building. No large IDE is required.
 
+`dist/jebcli.jar` is self-bootstrapping. Run it with `java -jar`; do not manually add `jeb.jar` to the command line classpath. The jar resolves JEB home at startup, then loads JEB runtime classes itself.
+
 JEB home resolution order:
 
-1. `--jeb-home` or `-JebHome`
+1. `--jeb-home`
 2. `JEB_HOME` environment variable
 3. `jeb.home` in `jebcli.properties`
 4. Current working directory
@@ -17,9 +19,9 @@ JEB home resolution order:
 Persist JEB home in the repository-local config file:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\jebcli.ps1 config set jeb.home D:\IT\Android\JEB-5.30.0.202506111623_by_CXV
-powershell -ExecutionPolicy Bypass -File .\tools\jebcli.ps1 config get jeb.home
-powershell -ExecutionPolicy Bypass -File .\tools\jebcli.ps1 config list
+java -jar .\dist\jebcli.jar config set jeb.home D:\IT\Android\JEB-5.30.0.202506111623_by_CXV
+java -jar .\dist\jebcli.jar config get jeb.home
+java -jar .\dist\jebcli.jar config list
 ```
 
 ## Build
@@ -27,7 +29,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\jebcli.ps1 config list
 From this repository:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\build.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1
 ```
 
 Artifacts are written locally:
@@ -39,20 +41,37 @@ Artifacts are written locally:
 Use `-Clean` to remove and rebuild local build outputs:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Clean
+powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Clean
 ```
 
 ## Run
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\jebcli.ps1 -Apk C:\path\app.apk -Out .\out\app
+java -jar .\dist\jebcli.jar --apk C:\path\app.apk --out .\out\app
 ```
+
+The jar resolves JEB home in this order:
+
+1. `--jeb-home`
+2. `JEB_HOME`
+3. `jeb.home` in `jebcli.properties`
+4. Current working directory
+
+If none of those locations contains `bin/app/jeb.jar`, startup fails with a validation error.
 
 Equivalent positional form:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\jebcli.ps1 C:\path\app.apk .\out\app
+java -jar .\dist\jebcli.jar C:\path\app.apk .\out\app
 ```
+
+PowerShell wrapper:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\jebcli.ps1 -Apk C:\path\app.apk -Out .\out\app
+```
+
+The PowerShell wrapper is optional. It uses the same `java -jar .\dist\jebcli.jar` entrypoint.
 
 The output directory contains:
 
@@ -67,13 +86,13 @@ The output directory contains:
 Invalid input should fail before JEB analysis:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\jebcli.ps1 -Apk missing.apk -Out .\out\missing
+java -jar .\dist\jebcli.jar --apk missing.apk --out .\out\missing
 ```
 
 Explicit JEB home:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\jebcli.ps1 -JebHome D:\IT\Android\JEB-5.30.0.202506111623_by_CXV -Apk C:\path\app.apk -Out .\out\app
+java -jar .\dist\jebcli.jar --jeb-home D:\IT\Android\JEB-5.30.0.202506111623_by_CXV --apk C:\path\app.apk --out .\out\app
 ```
 
 Exit codes:

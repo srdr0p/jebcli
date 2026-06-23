@@ -547,12 +547,12 @@ public final class ApkDecompileCli {
     private static void printUsage() {
         System.out.println("""
                 Usage:
-                  jebcli --apk <file.apk> --out <output-dir> [--jeb-home <path>]
-                  jebcli <file.apk> <output-dir> [--jeb-home <path>]
-                  jebcli config get jeb.home
-                  jebcli config set jeb.home <path>
-                  jebcli config unset jeb.home
-                  jebcli config list
+                  java -jar dist\\jebcli.jar --apk <file.apk> --out <output-dir> [--jeb-home <path>]
+                  java -jar dist\\jebcli.jar <file.apk> <output-dir> [--jeb-home <path>]
+                  java -jar dist\\jebcli.jar config get jeb.home
+                  java -jar dist\\jebcli.jar config set jeb.home <path>
+                  java -jar dist\\jebcli.jar config unset jeb.home
+                  java -jar dist\\jebcli.jar config list
 
                 Options:
                   --apk <path>       APK file to analyze and decompile
@@ -798,3 +798,4 @@ public final class ApkDecompileCli {
         }
     }
 }
+

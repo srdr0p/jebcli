@@ -22,7 +22,7 @@ if (-not $JebHome) {
 }
 
 if (-not $JebHome -or -not (Test-Path (Join-Path $JebHome "bin\app\jeb.jar"))) {
-  throw "JEB home not found. Pass -JebHome, set JEB_HOME, run tools\jebcli.ps1 config set jeb.home PATH, or run from a JEB directory; expected bin\app\jeb.jar."
+  throw "JEB home not found. Pass -JebHome, set JEB_HOME, run scripts\jebcli.ps1 config set jeb.home PATH, or run from a JEB directory; expected bin\app\jeb.jar."
 }
 
 $javac = Get-Command javac -ErrorAction SilentlyContinue
@@ -58,7 +58,7 @@ if ($LASTEXITCODE -ne 0) {
 
 Push-Location $ClassesDir
 try {
-  & jar --create --file $JarPath --main-class com.cxv.jebcli.ApkDecompileCli .
+  & jar --create --file $JarPath --main-class com.cxv.jebcli.JebCli .
   if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
   }
@@ -68,3 +68,4 @@ finally {
 }
 
 Write-Host "Built $JarPath"
+
