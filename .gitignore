@@ -1,0 +1,38 @@
+# Build outputs
+build/
+dist/
+out/
+target/
+
+# Java / JVM artifacts
+*.class
+*.jar
+*.war
+*.ear
+hs_err_pid*
+replay_pid*
+
+# Logs and runtime files
+*.log
+*.tmp
+*.temp
+*.pid
+
+# IDE and editor files
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local environment / backup files
+*.local
+*.bak
+*.orig
+*.swp
+*~
