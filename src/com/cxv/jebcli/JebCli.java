@@ -42,17 +42,17 @@ public final class JebCli {
 
             Path cwd = Path.of("").toAbsolutePath().normalize();
             Path configPath = resolveConfigPath(args, cwd);
-            Path jebHome = resolveJebHome(args, configPath, cwd);
+            Path jebHome = resolveJebHome(args, configPath, cwd, selfJar);
             Path jebJar = jebHome.resolve("bin").resolve("app").resolve("jeb.jar");
             if(!Files.isRegularFile(jebJar)) {
-                System.err.println("Validation failed: JEB home not found. Use --jeb-home, set JEB_HOME, set config key jeb.home, or run from a JEB directory; expected bin/app/jeb.jar.");
+                System.err.println("Validation failed: JEB home not found. Use --jeb-home, set JEB_HOME, set config key jeb.home, or run from a JEB directory; expected bin/app/jeb.jar or app/jeb.jar.");
                 return 10;
             }
 
             try(URLClassLoader loader = new URLClassLoader(
                     new URL[] {selfJar.toUri().toURL(), jebJar.toUri().toURL()},
                     ClassLoader.getPlatformClassLoader())) {
-                return invokeMain(loader, "com.cxv.jebcli.ApkDecompileCli", args);
+                return invokeMain(loader, "com.cxv.jebcli.ApkDecompileCli", withResolvedJebHome(args, jebHome));
             }
         }
         catch(Exception e) {
@@ -98,7 +98,7 @@ public final class JebCli {
         return cwd.resolve(CONFIG_FILE_NAME);
     }
 
-    private static Path resolveJebHome(String[] args, Path configPath, Path cwd) {
+    private static Path resolveJebHome(String[] args, Path configPath, Path cwd, Path selfJar) {
         List<Path> candidates = new ArrayList<>();
         for(int i = 0; i < args.length; i++) {
             if("--jeb-home".equals(args[i]) && i + 1 < args.length) {
@@ -116,14 +116,49 @@ public final class JebCli {
             candidates.add(Path.of(configured));
         }
 
+        Path jarDir = selfJar.getParent();
+        if(jarDir != null) {
+            candidates.add(jarDir);
+            Path jarParent = jarDir.getParent();
+            if(jarParent != null) {
+                candidates.add(jarParent);
+            }
+        }
+
         candidates.add(cwd);
         for(Path candidate: candidates) {
             Path normalized = candidate.toAbsolutePath().normalize();
-            if(Files.isRegularFile(normalized.resolve("bin").resolve("app").resolve("jeb.jar"))) {
-                return normalized;
+            Path resolvedHome = normalizeJebHomeCandidate(normalized);
+            if(resolvedHome != null) {
+                return resolvedHome;
             }
         }
         return cwd;
+    }
+
+    private static String[] withResolvedJebHome(String[] args, Path jebHome) {
+        for(int i = 0; i < args.length; i++) {
+            if("--jeb-home".equals(args[i])) {
+                return args;
+            }
+        }
+
+        String[] delegated = new String[args.length + 2];
+        delegated[0] = "--jeb-home";
+        delegated[1] = jebHome.toString();
+        System.arraycopy(args, 0, delegated, 2, args.length);
+        return delegated;
+    }
+
+    private static Path normalizeJebHomeCandidate(Path candidate) {
+        if(Files.isRegularFile(candidate.resolve("bin").resolve("app").resolve("jeb.jar"))) {
+            return candidate;
+        }
+        if(Files.isRegularFile(candidate.resolve("app").resolve("jeb.jar"))) {
+            Path parent = candidate.getParent();
+            return parent == null ? candidate : parent;
+        }
+        return null;
     }
 
     private static Properties loadConfigQuietly(Path configPath) {
@@ -192,7 +227,7 @@ public final class JebCli {
                 Options:
                   --apk <path>       APK file to analyze and decompile
                   --out <path>       Output directory
-                  --jeb-home <path>  JEB installation directory containing bin/app/jeb.jar
+                  --jeb-home <path>  JEB installation directory containing bin/app/jeb.jar or a bin directory containing app/jeb.jar
                   --config <path>    Config file path; default is jebcli.properties in the caller directory
                   -h, --help         Show this help
                 """);

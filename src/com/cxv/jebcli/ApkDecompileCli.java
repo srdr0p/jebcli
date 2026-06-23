@@ -388,14 +388,25 @@ public final class ApkDecompileCli {
 
         for(Path candidate: candidates) {
             Path normalized = candidate.toAbsolutePath().normalize();
-            if(Files.isRegularFile(normalized.resolve("bin").resolve("app").resolve("jeb.jar"))) {
-                return normalized;
+            Path resolvedHome = normalizeJebHomeCandidate(normalized);
+            if(resolvedHome != null) {
+                return resolvedHome;
             }
         }
 
-        throw new ValidationException("Could not find JEB home. Use --jeb-home, set JEB_HOME, set config key jeb.home, or run from a JEB directory; expected bin/app/jeb.jar.");
+        throw new ValidationException("Could not find JEB home. Use --jeb-home, set JEB_HOME, set config key jeb.home, or run from a JEB directory; expected bin/app/jeb.jar or app/jeb.jar.");
     }
 
+    private static Path normalizeJebHomeCandidate(Path candidate) {
+        if(Files.isRegularFile(candidate.resolve("bin").resolve("app").resolve("jeb.jar"))) {
+            return candidate;
+        }
+        if(Files.isRegularFile(candidate.resolve("app").resolve("jeb.jar"))) {
+            Path parent = candidate.getParent();
+            return parent == null ? candidate : parent;
+        }
+        return null;
+    }
     private static Properties loadConfigQuietly(Path configPath) {
         try {
             return loadConfig(configPath);
@@ -557,7 +568,7 @@ public final class ApkDecompileCli {
                 Options:
                   --apk <path>       APK file to analyze and decompile
                   --out <path>       Output directory
-                  --jeb-home <path>  JEB installation directory containing bin/app/jeb.jar
+                  --jeb-home <path>  JEB installation directory containing bin/app/jeb.jar or a bin directory containing app/jeb.jar
                   --config <path>    Config file path; default is jebcli.properties in the caller directory
                   -h, --help         Show this help
                 """);
@@ -798,4 +809,5 @@ public final class ApkDecompileCli {
         }
     }
 }
+
 

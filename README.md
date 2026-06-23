@@ -4,7 +4,7 @@ Command-line APK decompilation helper backed by the adjacent JEB installation.
 
 ## Requirements
 
-- JEB home must point to a directory containing `bin/app/jeb.jar`.
+- JEB home may point to the JEB root containing `bin/app/jeb.jar`, or to the `bin` directory containing `app/jeb.jar`.
 - A JDK with `javac` on `PATH` for building. No large IDE is required.
 
 `dist/jebcli.jar` is self-bootstrapping. Run it with `java -jar`; do not manually add `jeb.jar` to the command line classpath. The jar resolves JEB home at startup, then loads JEB runtime classes itself.
@@ -57,7 +57,7 @@ The jar resolves JEB home in this order:
 3. `jeb.home` in `jebcli.properties`
 4. Current working directory
 
-If none of those locations contains `bin/app/jeb.jar`, startup fails with a validation error.
+If none of those locations contains `bin/app/jeb.jar` or `app/jeb.jar`, startup fails with a validation error.
 
 Equivalent positional form:
 
@@ -103,3 +103,4 @@ Exit codes:
 - `20`: JEB initialization error
 - `30`: analysis error
 - `40`: export error
+
