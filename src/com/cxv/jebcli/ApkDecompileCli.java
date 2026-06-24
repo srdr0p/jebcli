@@ -43,6 +43,7 @@ import com.pnfsoftware.jeb.core.units.code.DecompilerExporter;
 import com.pnfsoftware.jeb.core.units.code.IDecompilerUnit;
 import com.pnfsoftware.jeb.core.units.code.android.IDexUnit;
 import com.pnfsoftware.jeb.core.util.DecompilerHelper;
+import com.pnfsoftware.jeb.util.base.ProgressCallbackAdapter;
 
 public final class ApkDecompileCli {
     private static final String CONFIG_FILE_NAME = "jebcli.properties";
@@ -112,15 +113,17 @@ public final class ApkDecompileCli {
             System.out.printf("Input APK: %s%n", metadata.inputApk);
             System.out.printf("Output: %s%n", metadata.outputDir);
             System.out.printf("JEB home: %s%n", metadata.jebHome);
+            System.out.println("[1/4] Initializing JEB");
 
             DecompileResult result = decompile(options.inputApk.toFile(), outputRoot, decompiledDir.toFile(),
-                    resourcesDir, smaliDir, jebHome, metadata);
+                    resourcesDir, smaliDir, jebHome, metadata, options.verbose);
             metadata.status = result.success ? "success" : "export_failed";
             metadata.dexUnits = result.dexUnits;
             metadata.generatedFiles = result.generatedFiles;
             metadata.resourceFiles = result.resourceFiles;
             metadata.smaliFiles = result.smaliFiles;
             metadata.finishedAt = Instant.now();
+            System.out.println("[4/4] Writing metadata");
             writeMetadata(outputRoot.resolve("metadata.json"), metadata);
 
             if(!result.success) {
@@ -186,7 +189,7 @@ public final class ApkDecompileCli {
     }
 
     private DecompileResult decompile(File apk, Path outputRoot, File decompiledDir, Path resourcesDir,
-            Path smaliDir, Path jebHome, RunMetadata metadata)
+            Path smaliDir, Path jebHome, RunMetadata metadata, boolean verbose)
             throws JebInitException, AnalysisException, ExportException {
         ICoreContext core;
         try {
@@ -204,6 +207,7 @@ public final class ApkDecompileCli {
                 throw new JebInitException("JEB did not create an engines context");
             }
 
+            System.out.println("[2/4] Loading APK");
             project = engines.loadProject("jebcli-" + System.currentTimeMillis());
             ILiveArtifact artifact = project.processArtifact(new Artifact(apk.getName(), new FileInput(apk)));
             if(artifact == null) {
@@ -214,18 +218,38 @@ public final class ApkDecompileCli {
             if(dexUnits.isEmpty()) {
                 throw new AnalysisException("No Dalvik units were found in the APK");
             }
+            int totalClasses = 0;
+            for(IDexUnit dexUnit: dexUnits) {
+                totalClasses += countClasses(dexUnit);
+            }
+            System.out.printf("[3/4] Found %d dex unit(s), %d class(es)%n", dexUnits.size(), totalClasses);
+            System.out.println("[3/4] Exporting resources");
 
             ExportStageResult resourceResult = exportResources(apk.toPath(), resourcesDir, metadata);
             int generatedFiles = 0;
             int smaliFiles = 0;
             boolean allExportsOk = true;
+            int completedClasses = 0;
             if(!resourceResult.success) {
                 allExportsOk = false;
             }
-            for(IDexUnit dexUnit: dexUnits) {
+            for(int dexIndex = 0; dexIndex < dexUnits.size(); dexIndex++) {
+                IDexUnit dexUnit = dexUnits.get(dexIndex);
+                int dexClasses = countClasses(dexUnit);
+                int startClass = completedClasses + 1;
+                int endClass = completedClasses + dexClasses;
+                if(dexClasses > 0) {
+                    System.out.printf("[3/4] Dex %d/%d: %s, classes %d-%d/%d (%d class(es))%n",
+                            dexIndex + 1, dexUnits.size(), dexUnit.getName(), startClass, endClass, totalClasses, dexClasses);
+                }
+                else {
+                    System.out.printf("[3/4] Dex %d/%d: %s, class count unavailable%n",
+                            dexIndex + 1, dexUnits.size(), dexUnit.getName());
+                }
                 if(!dexUnit.isProcessed() && !dexUnit.process()) {
                     metadata.addError("analysis", "Could not process unit " + dexUnit.getName());
                     allExportsOk = false;
+                    completedClasses = endClass;
                     continue;
                 }
 
@@ -233,12 +257,31 @@ public final class ApkDecompileCli {
                 if(decompiler == null) {
                     metadata.addError("export", "No decompiler available for unit " + dexUnit.getName());
                     allExportsOk = false;
+                    completedClasses = endClass;
                     continue;
                 }
 
                 File unitOut = new File(decompiledDir, sanitize(UnitUtil.buildFullyQualifiedUnitPath(dexUnit, true, "_")));
                 DecompilerExporter exporter = decompiler.getExporter();
                 exporter.setOutputFolder(unitOut);
+                final long[] lastProgressLogAt = {0L};
+                exporter.setCallback(new ProgressCallbackAdapter() {
+                    @Override
+                    public void message(int id, String msg) {
+                        if(msg == null || msg.isBlank()) {
+                            return;
+                        }
+                        if(verbose) {
+                            System.out.printf("[3/4] %s%n", msg.trim());
+                            return;
+                        }
+                        long now = System.currentTimeMillis();
+                        if(now - lastProgressLogAt[0] >= 5_000L) {
+                            lastProgressLogAt[0] = now;
+                            System.out.printf("[3/4] %s%n", msg.trim());
+                        }
+                    }
+                });
                 boolean exported = exporter.export();
                 generatedFiles += exporter.getGeneratedFileCount();
                 for(Map.Entry<String, String> error: exporter.getErrors().entrySet()) {
@@ -253,6 +296,7 @@ public final class ApkDecompileCli {
                 if(!smaliResult.success) {
                     allExportsOk = false;
                 }
+                completedClasses = endClass;
             }
 
             DecompileResult result = new DecompileResult();
@@ -295,6 +339,16 @@ public final class ApkDecompileCli {
             catch(Exception e) {
                 metadata.addError("cleanup", e.toString());
             }
+        }
+    }
+
+    private static int countClasses(IDexUnit dexUnit) {
+        try {
+            List<?> classes = dexUnit.getClasses();
+            return classes == null ? 0 : classes.size();
+        }
+        catch(Exception e) {
+            return 0;
         }
     }
 
@@ -570,6 +624,7 @@ public final class ApkDecompileCli {
                   --out <path>       Output directory
                   --jeb-home <path>  JEB installation directory containing bin/app/jeb.jar or a bin directory containing app/jeb.jar
                   --config <path>    Config file path; default is jebcli.properties in the caller directory
+                  --verbose          Print all exporter progress logs without throttling
                   -h, --help         Show this help
                 """);
     }
@@ -596,6 +651,7 @@ public final class ApkDecompileCli {
         String configKey;
         String configValue;
         boolean help;
+        boolean verbose;
 
         static CliOptions parse(String[] args) throws UsageException {
             CliOptions options = new CliOptions();
@@ -636,6 +692,9 @@ public final class ApkDecompileCli {
                     break;
                 case "--config":
                     options.configPath = Path.of(requireValue(args, ++i, arg));
+                    break;
+                case "--verbose":
+                    options.verbose = true;
                     break;
                 default:
                     if(arg.startsWith("-")) {
@@ -809,5 +868,21 @@ public final class ApkDecompileCli {
         }
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 

@@ -65,6 +65,18 @@ Equivalent positional form:
 java -jar .\dist\jebcli.jar C:\path\app.apk .\out\app
 ```
 
+Progress logging:
+
+- Stage and dex/class summary logs are always printed.
+- Exporter callback logs are throttled to at most one line every 5 seconds by default.
+- Use `--verbose` to print all exporter callback logs without throttling.
+
+Example:
+
+```powershell
+java -jar .\dist\jebcli.jar --verbose --apk C:\path\app.apk --out .\out\app
+```
+
 PowerShell wrapper:
 
 ```powershell
@@ -103,4 +115,3 @@ Exit codes:
 - `20`: JEB initialization error
 - `30`: analysis error
 - `40`: export error
-
