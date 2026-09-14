@@ -211,7 +211,8 @@ public final class JebCli {
                 || "--out".equals(arg)
                 || "--jeb-home".equals(arg)
                 || "--cwd".equals(arg)
-                || "--config".equals(arg);
+                || "--config".equals(arg)
+                || "--class".equals(arg);
     }
 
     private static void printUsage() {
@@ -229,6 +230,8 @@ public final class JebCli {
                   --out <path>       Output directory
                   --jeb-home <path>  JEB installation directory containing bin/app/jeb.jar or a bin directory containing app/jeb.jar
                   --config <path>    Config file path; default is jebcli.properties in the caller directory
+                  --class <glob>     Decompile only classes matching the glob; repeatable
+                  --verbose          Print all exporter progress logs without throttling
                   -h, --help         Show this help
                 """);
     }

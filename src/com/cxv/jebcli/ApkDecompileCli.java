@@ -18,6 +18,8 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -39,7 +41,10 @@ import com.pnfsoftware.jeb.core.input.FileInput;
 import com.pnfsoftware.jeb.core.properties.IConfiguration;
 import com.pnfsoftware.jeb.core.properties.impl.CommonsConfigurationWrapper;
 import com.pnfsoftware.jeb.core.units.UnitUtil;
+import com.pnfsoftware.jeb.core.units.code.CodeUtil;
 import com.pnfsoftware.jeb.core.units.code.DecompilerExporter;
+import com.pnfsoftware.jeb.core.units.code.ICodeClass;
+import com.pnfsoftware.jeb.core.units.code.ICodeUnit;
 import com.pnfsoftware.jeb.core.units.code.IDecompilerUnit;
 import com.pnfsoftware.jeb.core.units.code.android.IDexUnit;
 import com.pnfsoftware.jeb.core.util.DecompilerHelper;
@@ -102,6 +107,7 @@ public final class ApkDecompileCli {
             if(jebHomeError != null) {
                 throw jebHomeError;
             }
+            Pattern classPattern = options.classFilters.isEmpty() ? null : buildClassPattern(options.classFilters);
             Path outputRoot = options.outputDir.toAbsolutePath().normalize();
             Path decompiledDir = outputRoot.resolve("decompiled");
             Path resourcesDir = outputRoot.resolve("resources");
@@ -116,7 +122,7 @@ public final class ApkDecompileCli {
             System.out.println("[1/4] Initializing JEB");
 
             DecompileResult result = decompile(options.inputApk.toFile(), outputRoot, decompiledDir.toFile(),
-                    resourcesDir, smaliDir, jebHome, metadata, options.verbose);
+                    resourcesDir, smaliDir, jebHome, metadata, options.verbose, classPattern);
             metadata.status = result.success ? "success" : "export_failed";
             metadata.dexUnits = result.dexUnits;
             metadata.generatedFiles = result.generatedFiles;
@@ -189,7 +195,7 @@ public final class ApkDecompileCli {
     }
 
     private DecompileResult decompile(File apk, Path outputRoot, File decompiledDir, Path resourcesDir,
-            Path smaliDir, Path jebHome, RunMetadata metadata, boolean verbose)
+            Path smaliDir, Path jebHome, RunMetadata metadata, boolean verbose, Pattern classPattern)
             throws JebInitException, AnalysisException, ExportException {
         ICoreContext core;
         try {
@@ -264,6 +270,12 @@ public final class ApkDecompileCli {
                 File unitOut = new File(decompiledDir, sanitize(UnitUtil.buildFullyQualifiedUnitPath(dexUnit, true, "_")));
                 DecompilerExporter exporter = decompiler.getExporter();
                 exporter.setOutputFolder(unitOut);
+                if(classPattern != null) {
+                    exporter.setSignaturePattern(classPattern);
+                    System.out.printf("[3/4] Filtering classes with %s, matched %d class(es)%n",
+                            classPattern.pattern(),
+                            collectMatchingClassAddresses(dexUnit, classPattern).size());
+                }
                 final long[] lastProgressLogAt = {0L};
                 exporter.setCallback(new ProgressCallbackAdapter() {
                     @Override
@@ -350,6 +362,83 @@ public final class ApkDecompileCli {
         catch(Exception e) {
             return 0;
         }
+    }
+
+    /**
+     * Build the JEB exporter signature pattern from --class globs.
+     *
+     * JEB matches the pattern against each class address, which is the JVM type
+     * descriptor of the class, e.g. "Lcom/example/Foo;". Matching uses find(),
+     * so the compiled regex is anchored explicitly here.
+     */
+    private static Pattern buildClassPattern(List<String> classFilters) throws ValidationException {
+        StringBuilder sb = new StringBuilder();
+        for(String filter: classFilters) {
+            String glob = filter.trim();
+            if(glob.isEmpty()) {
+                throw new ValidationException("Empty --class filter");
+            }
+            if(sb.length() > 0) {
+                sb.append('|');
+            }
+            sb.append(translateGlob(glob));
+        }
+        String regex = "^L" + (classFilters.size() > 1 ? "(?:" + sb + ")" : sb) + ";$";
+        try {
+            return Pattern.compile(regex);
+        }
+        catch(PatternSyntaxException e) {
+            throw new ValidationException("Invalid --class filter: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Translate a user-facing class glob into a regex fragment matched against the
+     * slash-separated body of a JVM type descriptor. '.' and '/' are interchangeable
+     * separators in the input; '*' spans any characters; '?' matches one character.
+     */
+    private static String translateGlob(String glob) {
+        StringBuilder sb = new StringBuilder();
+        StringBuilder literal = new StringBuilder();
+        for(int i = 0; i < glob.length(); i++) {
+            char ch = glob.charAt(i);
+            String replacement = null;
+            switch(ch) {
+            case '*':
+                replacement = ".*";
+                break;
+            case '?':
+                replacement = ".";
+                break;
+            case '.':
+            case '/':
+                replacement = "/";
+                break;
+            default:
+                literal.append(ch);
+                continue;
+            }
+            if(literal.length() > 0) {
+                sb.append(Pattern.quote(literal.toString()));
+                literal.setLength(0);
+            }
+            sb.append(replacement);
+        }
+        if(literal.length() > 0) {
+            sb.append(Pattern.quote(literal.toString()));
+        }
+        return sb.toString();
+    }
+
+    /** Return the class addresses matching the filters, for logging and diagnostics. */
+    private static List<String> collectMatchingClassAddresses(ICodeUnit codeUnit, Pattern pattern) {
+        List<String> matches = new ArrayList<>();
+        for(Object item: CodeUtil.collectClasses(codeUnit, true, true, pattern)) {
+            if(item instanceof ICodeClass) {
+                matches.add(String.valueOf(((ICodeClass)item).getAddress()));
+            }
+        }
+        return matches;
     }
 
     private static void validateInput(Path inputApk) throws ValidationException {
@@ -624,6 +713,10 @@ public final class ApkDecompileCli {
                   --out <path>       Output directory
                   --jeb-home <path>  JEB installation directory containing bin/app/jeb.jar or a bin directory containing app/jeb.jar
                   --config <path>    Config file path; default is jebcli.properties in the caller directory
+                  --class <glob>     Decompile only classes matching the glob; repeat to add more filters.
+                                     '.' or '/' separate packages, '*' matches any characters. Filters restrict
+                                     decompiled/ output only; smali/ and resources/ stay complete.
+                                     Examples: --class 'com.example.*' --class com.example.Foo --class '*Activity'
                   --verbose          Print all exporter progress logs without throttling
                   -h, --help         Show this help
                 """);
@@ -650,6 +743,7 @@ public final class ApkDecompileCli {
         String configCommand;
         String configKey;
         String configValue;
+        List<String> classFilters = new ArrayList<>();
         boolean help;
         boolean verbose;
 
@@ -692,6 +786,9 @@ public final class ApkDecompileCli {
                     break;
                 case "--config":
                     options.configPath = Path.of(requireValue(args, ++i, arg));
+                    break;
+                case "--class":
+                    options.classFilters.add(requireValue(args, ++i, arg));
                     break;
                 case "--verbose":
                     options.verbose = true;

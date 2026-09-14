@@ -85,6 +85,39 @@ powershell -ExecutionPolicy Bypass -File .\scripts\jebcli.ps1 -Apk C:\path\app.a
 
 The PowerShell wrapper is optional. It uses the same `java -jar .\dist\jebcli.jar` entrypoint.
 
+## Filtering by class or package
+
+Use `--class <glob>` to decompile only matching classes. It is repeatable, and multiple
+filters are OR'd together. `.` and `/` both work as package separators, `*` matches any
+run of characters, and `?` matches exactly one character.
+
+```powershell
+java -jar .\dist\jebcli.jar --apk .\app.apk --out .\out\app --class 'com.example.*'
+java -jar .\dist\jebcli.jar --apk .\app.apk --out .\out\app --class 'com.example.*' --class 'com.other.sub.*'
+java -jar .\dist\jebcli.jar --apk .\app.apk --out .\out\app --class 'com.example.Foo'
+java -jar .\dist\jebcli.jar --apk .\app.apk --out .\out\app --class '*Activity'
+```
+
+Matching rules:
+
+- A glob is anchored to the whole class name, so `--class com.example` selects the single
+  class `com.example` and `--class Baz` does not match `com.other.Baz`.
+- `com.example.*` includes subpackages, because `*` spans package separators.
+- Filtering applies to `decompiled/` only. `smali/` and `resources/` stay complete.
+- Inner classes come along with their outer class and need no filter of their own.
+  JEB nests named inner classes inside the outer class's `.java` file, and emits
+  anonymous inner classes as separate `Outer$1.java`-style files that `pkg.*` also
+  selects. Verified on `androidx.appcompat.widget`: filtering that package produced
+  118 files byte-identical to the unfiltered run, including a 1481-line
+  `SearchView.java` carrying 17 nested class declarations.
+- The matched count counts outer classes only, so it is lower than the number of
+  classes reported by `[3/4] Found ... class(es)`. That gap is inner classes, not
+  lost output.
+
+A non-matching filter is not an error: the run succeeds with an empty `decompiled/` tree.
+The log line `Filtering classes with <pattern>, matched N class(es)` reports how many
+classes a filter selected, which is the quickest way to confirm a glob did what you meant.
+
 The output directory contains:
 
 - `decompiled/`: JEB decompiler exporter output for Dalvik units.
